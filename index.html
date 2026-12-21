@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b101b" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <title>Gestor De Gastos Ya</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #090e1a;
+      --panel: #111827;
+      --panel-2: #172033;
+      --line: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #8b5cf6;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 40%),
+        radial-gradient(circle at 88% 8%, rgba(139, 92, 246, 0.14), transparent 42%),
+        var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    h1 { margin: 0; font-size: 20px; }
+    h2 { margin: 0 0 10px; font-size: 15px; color: #e2e8f0; }
+    .muted { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .kpi-val { font-size: 26px; font-weight: 800; margin-top: 6px; }
+    .c-blue { color: var(--accent); }
+    .c-green { color: var(--ok); }
+    .c-amber { color: var(--warn); }
+    .c-red { color: var(--bad); }
+
+    input, select, button {
+      font: inherit;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    input, select {
+      background: var(--panel-2);
+      color: var(--text);
+      width: 100%;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    button, .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    button:hover, .btn:hover { filter: brightness(1.08); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #07101d;
+      font-weight: 700;
+      border: none;
+    }
+    .btn-ok { border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
+    .btn-warn { border-color: rgba(251, 191, 36, 0.45); color: var(--warn); }
+    .hidden { display: none !important; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .tabs-tipo { display: inline-flex; gap: 6px; background: var(--panel-2); padding: 4px; border-radius: 12px; }
+    .tabs-tipo button { border: none; padding: 6px 14px; font-size: 13px; background: transparent; color: var(--muted); }
+    .tabs-tipo .active-gasto { background: rgba(251, 191, 36, 0.18); color: var(--warn); font-weight: 700; }
+    .tabs-tipo .active-ingreso { background: rgba(52, 211, 153, 0.18); color: var(--ok); font-weight: 700; }
+
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+    }
+    .item-title { font-weight: 600; font-size: 14px; }
+    .item-sub { color: var(--muted); font-size: 12px; }
+    .list { display: grid; gap: 8px; }
+
+    .view { display: none; }
+    .view.active { display: grid; gap: 14px; }
+
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      background: rgba(11, 16, 27, 0.95);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--line);
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      z-index: 30;
+    }
+    .bottom-nav button {
+      border: none; background: transparent; color: var(--muted);
+      flex-direction: column; gap: 2px; font-size: 11px; padding: 6px 4px;
+    }
+    .bottom-nav button.active { color: var(--accent); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="card row">
+      <div>
+        <h1>Gestor De Gastos Ya</h1>
+        <p id="statusText" class="muted">Modo local listo · Conecta Google para tu Drive privado</p>
+      </div>
+      <div class="actions">
+        <button id="btnLogin" class="btn-primary">Conectar Google</button>
+        <button id="btnLogout" class="hidden">Salir</button>
+        <button id="btnSync" class="hidden btn-ok">Sync Drive</button>
+      </div>
+    </header>
+
+    <!-- VISTA 1: INICIO -->
+    <section id="view-inicio" class="view active">
+      <div class="grid-3">
+        <div class="card">
+          <div class="muted">Balance general (incluidas)</div>
+          <div id="totalBalance" class="kpi-val c-blue">$0</div>
+        </div>
+        <div class="card">
+          <div class="muted">Ingresos</div>
+          <div id="totalIngresos" class="kpi-val c-green">$0</div>
+        </div>
+        <div class="card">
+          <div class="muted">Gastos</div>
+          <div id="totalGastos" class="kpi-val c-amber">$0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Registro rápido con IA (opcional)</h2>
+        <div class="form-grid" style="margin-bottom:10px">
+          <input id="geminiKey" type="password" placeholder="API Key Gemini (solo en tu navegador)" />
+          <input id="aiPrompt" type="text" placeholder="Ej. Gasté 80000 en Ocio salida a cervezas" />
+        </div>
+        <button id="btnAI" class="btn-ok">Interpretar y guardar</button>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:12px">
+          <h2 style="margin:0">Nuevo movimiento</h2>
+          <div class="tabs-tipo">
+            <button type="button" id="tabGasto" class="active-gasto">Gasto</button>
+            <button type="button" id="tabIngreso">Ingreso</button>
+          </div>
+        </div>
+        <div class="form-grid">
+          <input id="inputMonto" type="number" placeholder="Monto (COP)" />
+          <input id="inputCategoria" type="text" placeholder="Categoría" />
+          <input id="inputCuenta" type="text" placeholder="Cuenta" value="Principal" />
+          <input id="inputNota" type="text" placeholder="Comentario (opcional)" />
+        </div>
+        <div style="margin-top:12px; display:flex; justify-content:flex-end">
+          <button id="btnGuardar" class="btn-primary">Guardar movimiento</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Historial de movimientos</h2>
+        <div id="listaMovimientos" class="list"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 2: CUENTAS -->
+    <section id="view-cuentas" class="view">
+      <div class="card">
+        <h2>Cuentas / Billeteras</h2>
+        <p class="muted" style="margin-bottom:12px">Toca "Incluida / Excluida" para ocultar cuentas del balance general.</p>
+        <div id="listaCuentas" class="list"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 3: TRANSFERENCIAS -->
+    <section id="view-transferencias" class="view">
+      <div class="card">
+        <h2>Transferencia entre cuentas</h2>
+        <div class="form-grid">
+          <input id="trOrigen" type="text" placeholder="Cuenta origen" />
+          <input id="trDestino" type="text" placeholder="Cuenta destino" />
+          <input id="trMonto" type="number" placeholder="Monto (COP)" />
+          <input id="trNota" type="text" placeholder="Comentario" />
+        </div>
+        <div style="margin-top:12px">
+          <button id="btnTransferir" class="btn-primary" style="width:100%">Registrar transferencia</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Historial de transferencias</h2>
+        <div id="listaTransferencias" class="list"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 4: EXCEL Y AJUSTES -->
+    <section id="view-excel" class="view">
+      <div class="card">
+        <h2>Importar / Exportar Excel (estructura exacta)</h2>
+        <p class="muted" style="margin-bottom:12px">Hojas: Gastos (A2:K2), Ingresos (A2:K2) y Transferencias (A2:H2).</p>
+        <div class="form-grid" style="margin-bottom:12px">
+          <select id="importMode">
+            <option value="merge">Agregar sin duplicar (tramos o años)</option>
+            <option value="replace">Reemplazar todo el historial</option>
+          </select>
+          <input id="inputExcel" type="file" accept=".xlsx,.xls" />
+        </div>
+        <button id="btnExportExcel" class="btn-ok" style="width:100%">Descargar Excel (.xlsx)</button>
+      </div>
+    </section>
+  </div>
+
+  <nav class="bottom-nav">
+    <button data-view="inicio" class="active">Inicio</button>
+    <button data-view="cuentas">Cuentas</button>
+    <button data-view="transferencias">Transferir</button>
+    <button data-view="excel">Excel</button>
+  </nav>
+
+  <script>
+    const CLIENT_ID = "446539049475-cs413t9roebr44s0b51abvjfkvgqr458.apps.googleusercontent.com";
+    const SCOPES = "https://www.googleapis.com/auth/drive.file";
+    const FILE_NAME = "gestor_gastos_ya_data.json";
+    const HEADERS_11 = ["Fecha y hora","Categoría","Cuenta","Cantidad en la divisa predeterminada","Divisa predeterminada","Cantidad en la divisa de la cuenta","Divisa de la cuenta","Cantidad de la transacción en la divisa de la transacción","Divisa de la transacción","Etiquetas","Comentario"];
+    const HEADERS_TRF_8 = ["Fecha y hora","Saliente","Entrante","Cantidad en divisa saliente","Divisa saliente","Cantidad en divisa entrante","Divisa entrante","Comentario"];
+
+    let tokenClient, accessToken = null, driveFileId = null, tipoActual = "gasto";
+    let datos = JSON.parse(localStorage.getItem("ggy_local") || '{"movimientos":[],"transferencias":[],"excluidas":[]}');
+
+    document.querySelectorAll(".bottom-nav button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".bottom-nav button").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("view-" + btn.dataset.view).classList.add("active");
+      };
+    });
+
+    async function persistir() {
+      localStorage.setItem("ggy_local", JSON.stringify(datos));
+      render();
+      if (accessToken) await guardarEnDrive();
+    }
+
+    function initGoogle() {
+      if (!window.google) return;
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID, scope: SCOPES,
+        callback: async (resp) => {
+          if (resp.error) { statusText.textContent = "Error OAuth: " + resp.error; return; }
+          accessToken = resp.access_token;
+          btnLogin.classList.add("hidden"); btnLogout.classList.remove("hidden"); btnSync.classList.remove("hidden");
+          await cargarDesdeDrive();
+        }
+      });
+    }
+    btnLogin.onclick = () => { if (!tokenClient) initGoogle(); tokenClient.requestAccessToken({ prompt: "consent" }); };
+    btnLogout.onclick = () => {
+      if (accessToken) google.accounts.oauth2.revoke(accessToken);
+      accessToken = null; driveFileId = null;
+      btnLogin.classList.remove("hidden"); btnLogout.classList.add("hidden"); btnSync.classList.add("hidden");
+      statusText.textContent = "Sesión cerrada";
+    };
+    btnSync.onclick = cargarDesdeDrive;
+
+    async function buscarArchivoDrive() {
+      const q = encodeURIComponent(`name='${FILE_NAME}' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, { headers: { Authorization: `Bearer ${accessToken}` } });
+      const json = await res.json();
+      return json.files?.[0]?.id || null;
+    }
+    async function cargarDesdeDrive() {
+      driveFileId = await buscarArchivoDrive();
+      if (!driveFileId) { await guardarEnDrive(); return; }
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media`, { headers: { Authorization: `Bearer ${accessToken}` } });
+      const remoto = await res.json();
+      if (remoto && Array.isArray(remoto.movimientos)) {
+        datos = { transferencias: [], excluidas: [], ...remoto };
+        localStorage.setItem("ggy_local", JSON.stringify(datos));
+        render();
+      }
+      statusText.textContent = "Sincronizado con tu Google Drive";
+    }
+    async function guardarEnDrive() {
+      const form = new FormData();
+      form.append("metadata", new Blob([JSON.stringify({ name: FILE_NAME, mimeType: "application/json" })], { type: "application/json" }));
+      form.append("file", new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" }));
+      const url = driveFileId ? `https://www.googleapis.com/upload/drive/v3/files/${driveFileId}?uploadType=multipart` : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+      const res = await fetch(url, { method: driveFileId ? "PATCH" : "POST", headers: { Authorization: `Bearer ${accessToken}` }, body: form });
+      const json = await res.json();
+      if (json.id) driveFileId = json.id;
+      statusText.textContent = "Guardado en tu Google Drive";
+    }
+
+    const firmaMov = m => `${m.tipo}|${String(m.fecha).slice(0,16)}|${m.categoria}|${m.cuenta}|${Number(m.monto)}|${m.nota || ""}`;
+    const firmaTrf = t => `${String(t.fecha).slice(0,16)}|${t.origen}|${t.destino}|${Number(t.monto)}|${t.nota || ""}`;
+    function parseFecha(val) {
+      if (!val) return new Date().toISOString();
+      if (val instanceof Date && !isNaN(val)) return val.toISOString();
+      if (typeof val === "number") {
+        const d = XLSX.SSF.parse_date_code(val);
+        if (d) return new Date(Date.UTC(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, d.S || 0)).toISOString();
+      }
+      const p = new Date(val);
+      return isNaN(p) ? new Date().toISOString() : p.toISOString();
+    }
+
+    inputExcel.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+      const mode = importMode.value;
+      const parse11 = (sheet, tipo) => {
+        const ws = wb.Sheets[sheet];
+        if (!ws) return [];
+        return XLSX.utils.sheet_to_json(ws, { header: 1, range: 2 })
+          .filter(r => r && r.length >= 4 && Number(r[3]) > 0)
+          .map((r, i) => ({ id: `imp_${tipo}_${Date.now()}_${i}`, tipo, fecha: parseFecha(r[0]), categoria: String(r[1] || "Otros").trim(), cuenta: String(r[2] || "Principal").trim(), monto: Number(r[3]) || 0, divisa: String(r[4] || "COP").trim(), tags: String(r[9] || "").trim(), nota: String(r[10] || "").trim() }));
+      };
+      const parse8 = (sheet) => {
+        const ws = wb.Sheets[sheet];
+        if (!ws) return [];
+        return XLSX.utils.sheet_to_json(ws, { header: 1, range: 2 })
+          .filter(r => r && r.length >= 4 && Number(r[3]) > 0)
+          .map((r, i) => ({ id: `trf_${Date.now()}_${i}`, fecha: parseFecha(r[0]), origen: String(r[1] || "Origen").trim(), destino: String(r[2] || "Destino").trim(), monto: Number(r[3]) || 0, divisaOrigen: String(r[4] || "COP").trim(), montoDestino: r[5] !== "" && r[5] != null ? Number(r[5]) : null, divisaDestino: r[6] ? String(r[6]).trim() : null, nota: String(r[7] || "").trim() }));
+      };
+      const nuevosMov = [...parse11("Gastos", "gasto"), ...parse11("Ingresos", "ingreso")];
+      const nuevasTrf = parse8("Transferencias");
+      if (mode === "replace") { datos.movimientos = nuevosMov; datos.transferencias = nuevasTrf; }
+      else {
+        const sM = new Set(datos.movimientos.map(firmaMov));
+        nuevosMov.forEach(m => { const k = firmaMov(m); if (!sM.has(k)) { sM.add(k); datos.movimientos.push(m); } });
+        const sT = new Set(datos.transferencias.map(firmaTrf));
+        nuevasTrf.forEach(t => { const k = firmaTrf(t); if (!sT.has(k)) { sT.add(k); datos.transferencias.push(t); } });
+      }
+      e.target.value = "";
+      await persistir();
+      alert(`Importados: ${nuevosMov.length} movimientos y ${nuevasTrf.length} transferencias.`);
+    });
+
+    btnExportExcel.onclick = () => {
+      const wb = XLSX.utils.book_new();
+      const make11 = (title, items) => XLSX.utils.aoa_to_sheet([[title], HEADERS_11, ...items.map(m => [new Date(m.fecha), m.categoria, m.cuenta, Number(m.monto), m.divisa || "COP", Number(m.monto), m.divisa || "COP", "", "", m.tags || "", m.nota || ""])]);
+      XLSX.utils.book_append_sheet(wb, make11("Lista de gastos", datos.movimientos.filter(m => m.tipo === "gasto")), "Gastos");
+      XLSX.utils.book_append_sheet(wb, make11("Lista de ingresos", datos.movimientos.filter(m => m.tipo === "ingreso")), "Ingresos");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Lista de transferencias"], HEADERS_TRF_8, ...datos.transferencias.map(t => [new Date(t.fecha), t.origen, t.destino, Number(t.monto), t.divisaOrigen || "COP", t.montoDestino ?? "", t.divisaDestino ?? "", t.nota || ""])]), "Transferencias");
+      XLSX.writeFile(wb, `Gestor_De_Gastos_Ya_${new Date().toISOString().slice(0,10)}.xlsx`);
+    };
+
+    tabGasto.onclick = () => { tipoActual = "gasto"; tabGasto.className = "active-gasto"; tabIngreso.className = ""; };
+    tabIngreso.onclick = () => { tipoActual = "ingreso"; tabIngreso.className = "active-ingreso"; tabGasto.className = ""; };
+
+    btnGuardar.onclick = async () => {
+      const monto = Number(inputMonto.value);
+      if (!monto || monto <= 0) return alert("Monto inválido");
+      datos.movimientos.unshift({ id: Date.now().toString(), tipo: tipoActual, monto, divisa: "COP", categoria: inputCategoria.value.trim() || "Otros", cuenta: inputCuenta.value.trim() || "Principal", nota: inputNota.value.trim(), fecha: new Date().toISOString() });
+      inputMonto.value = ""; inputNota.value = "";
+      await persistir();
+    };
+
+    btnTransferir.onclick = async () => {
+      const origen = trOrigen.value.trim(), destino = trDestino.value.trim(), monto = Number(trMonto.value);
+      if (!origen || !destino || !monto || monto <= 0) return alert("Completa origen, destino y monto");
+      datos.transferencias.unshift({ id: "trf_" + Date.now(), origen, destino, monto, divisaOrigen: "COP", montoDestino: null, divisaDestino: null, nota: trNota.value.trim(), fecha: new Date().toISOString() });
+      trMonto.value = ""; trNota.value = "";
+      await persistir();
+    };
+
+    btnAI.onclick = async () => {
+      const key = geminiKey.value.trim(), prompt = aiPrompt.value.trim();
+      if (!key) return alert("Pega tu API Key de Gemini (opcional).");
+      if (!prompt) return;
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: `Extrae JSON estricto con claves tipo ("gasto"|"ingreso"), monto (numero), categoria (string), cuenta (string), nota (string) de: "${prompt}"` }] }], generationConfig: { responseMimeType: "application/json" } })
+      });
+      const json = await res.json();
+      const parsed = JSON.parse(json.candidates?.[0]?.content?.parts?.[0]?.text || "{}");
+      if (!parsed.monto) return alert("No pude interpretar el monto.");
+      datos.movimientos.unshift({ id: Date.now().toString(), tipo: parsed.tipo === "ingreso" ? "ingreso" : "gasto", monto: Number(parsed.monto), divisa: "COP", categoria: parsed.categoria || "Otros", cuenta: parsed.cuenta || "Principal", nota: parsed.nota || prompt, fecha: new Date().toISOString() });
+      aiPrompt.value = "";
+      await persistir();
+    };
+
+    function toggleExcluida(cuenta) {
+      const s = new Set(datos.excluidas || []);
+      s.has(cuenta) ? s.delete(cuenta) : s.add(cuenta);
+      datos.excluidas = [...s];
+      persistir();
+    }
+    function eliminarMov(id) { datos.movimientos = datos.movimientos.filter(m => m.id !== id); persistir(); }
+    const fmt = n => "$" + Number(n || 0).toLocaleString("es-CO");
+
+    function render() {
+      const saldos = {};
+      const add = (c, v) => { saldos[c] = (saldos[c] || 0) + v; };
+      let ing = 0, gas = 0;
+      datos.movimientos.forEach(m => { if (m.tipo === "ingreso") { ing += m.monto; add(m.cuenta, m.monto); } else { gas += m.monto; add(m.cuenta, -m.monto); } });
+      datos.transferencias.forEach(t => { add(t.origen, -t.monto); add(t.destino, t.montoDestino ?? t.monto); });
+      const exc = new Set(datos.excluidas || []);
+      let balance = 0;
+      Object.entries(saldos).forEach(([c, v]) => { if (!exc.has(c)) balance += v; });
+
+      totalIngresos.textContent = fmt(ing);
+      totalGastos.textContent = fmt(gas);
+      totalBalance.textContent = fmt(balance);
+
+      listaCuentas.innerHTML = Object.entries(saldos).map(([c, v]) => {
+        const isExc = exc.has(c);
+        return `<div class="item"><div><div class="item-title">${c}</div><div class="item-sub">${fmt(v)}</div></div><button onclick="toggleExcluida('${c.replace(/'/g,"\\'")}')" class="${isExc ? "btn-warn" : ""}">${isExc ? "Excluida" : "Incluida"}</button></div>`;
+      }).join("") || `<div class="muted">Sin cuentas aún.</div>`;
+
+      listaTransferencias.innerHTML = datos.transferencias.slice(0, 30).map(t => `<div class="item"><div><div class="item-title">${t.origen} → ${t.destino}</div><div class="item-sub">${t.nota || "Sin comentario"}</div></div><div class="c-blue" style="font-weight:700">${fmt(t.monto)}</div></div>`).join("") || `<div class="muted">Sin transferencias.</div>`;
+
+      listaMovimientos.innerHTML = datos.movimientos.slice(0, 50).map(m => `<div class="item"><div><div class="item-title">${m.categoria} · <span class="muted">${m.cuenta}</span></div><div class="item-sub">${m.nota || "Sin comentario"} · ${new Date(m.fecha).toLocaleDateString("es-CO")}</div></div><div class="actions"><span class="${m.tipo === "ingreso" ? "c-green" : "c-amber"}" style="font-weight:700">${m.tipo === "ingreso" ? "+" : "-"}${fmt(m.monto)}</span><button onclick="eliminarMov('${m.id}')">Borrar</button></div></div>`).join("") || `<div class="muted">Sin movimientos.</div>`;
+    }
+
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+    window.addEventListener("load", () => { initGoogle(); render(); });
+  </script>
+</body>
+</html>
